@@ -1,0 +1,27 @@
+# Local settings and SQLite data
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+
+# Local toolchain and dependencies
+.tools/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.py[cod]
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+
+# Personal source file and editor files
+/RoadMap Примеров.xlsx
+~$*.xlsx
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

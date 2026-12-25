@@ -1,0 +1,107 @@
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, FiniteFloat, StringConstraints, field_validator
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+WorkspaceType = Literal["roadmap", "research", "custom"]
+NodeType = Literal["domain", "topic", "skill", "paper", "concept", "note"]
+Status = Literal[
+    "unreviewed", "not_needed", "maybe_needed", "want_to_learn", "learning", "known"
+]
+Verification = Literal["gap", "partial", "verified"]
+Relation = Literal["hierarchy", "prerequisite", "semantic", "contradiction"]
+
+
+class Payload(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+
+class Patch(Payload):
+    # Omitted fields remain unchanged. Only these columns accept an explicit null.
+    @field_validator("*")
+    @classmethod
+    def validate_null(cls, value, info):
+        if value is None and info.field_name not in {"position_x", "position_y", "verified_status"}:
+            raise ValueError("Поле не может быть null")
+        return value
+
+
+class WorkspaceCreate(Payload):
+    name: Name
+    type: WorkspaceType = "custom"
+    description: str = ""
+
+
+class WorkspacePatch(Patch):
+    name: Name | None = None
+    type: WorkspaceType | None = None
+    description: str | None = None
+
+
+class WorkspaceOut(WorkspaceCreate):
+    id: str
+    created_at: datetime
+    settings_json: str
+    total_nodes: int = 0
+    known_percent: float = 0
+
+
+class NodeCreate(Payload):
+    title: Name
+    parent_id: Name | None = None
+    node_type: NodeType = "skill"
+    content_md: str = ""
+    status: Status = "unreviewed"
+    order_index: int = 0
+    position_x: FiniteFloat | None = None
+    position_y: FiniteFloat | None = None
+
+
+class NodePatch(Patch):
+    title: Name | None = None
+    node_type: NodeType | None = None
+    content_md: str | None = None
+    status: Status | None = None
+    verified_status: Verification | None = None
+    order_index: int | None = None
+    position_x: FiniteFloat | None = None
+    position_y: FiniteFloat | None = None
+
+
+class NodeOut(NodeCreate):
+    id: str
+    workspace_id: str
+    created_at: datetime
+    updated_at: datetime
+    verified_status: Verification | None
+    verified_at: datetime | None
+    metadata_json: str
+
+
+class EdgeCreate(Payload):
+    source_id: Name
+    target_id: Name
+    relation_type: Relation = "hierarchy"
+    label: str = ""
+
+
+class EdgePatch(Patch):
+    source_id: Name | None = None
+    target_id: Name | None = None
+    relation_type: Relation | None = None
+    label: str | None = None
+
+
+class EdgeOut(EdgeCreate):
+    id: str
+    workspace_id: str
+
+
+class GraphNode(NodeOut):
+    stats: dict[Status, int] | None = None
+
+
+class GraphOut(BaseModel):
+    nodes: list[GraphNode]
+    edges: list[EdgeOut]
