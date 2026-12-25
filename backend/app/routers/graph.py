@@ -38,10 +38,16 @@ def read_graph(workspace_id: str, db: DB) -> GraphOut:
         .order_by(Node.order_index, Node.created_at, Node.id)
     ).all()
     edges = db.scalars(select(Edge).where(Edge.workspace_id == workspace_id)).all()
+    # Count only skills, walking up the hierarchy in memory (no extra SQL queries).
+    parents = {node.id: node.parent_id for node in nodes}
     counts = defaultdict(Counter)
     for node in nodes:
-        if node.parent_id:
-            counts[node.parent_id][node.status] += 1
+        if node.node_type != "skill":
+            continue
+        ancestor = node.parent_id
+        while ancestor:
+            counts[ancestor][node.status] += 1
+            ancestor = parents.get(ancestor)
     result = [GraphNode.model_validate(node) for node in nodes]
     for node in result:
         if node.node_type in {"domain", "topic"}:

@@ -76,7 +76,7 @@
   .danger:hover { background: #ad2e43; }
   .icon-btn { color: #81869b; width: 32px; height: 32px; flex-shrink: 0; }
   .sidebar {
-    @apply fixed inset-y-0 left-0 z-30 hidden w-[240px] shrink-0 flex-col border-r border-[#e5e7ef] bg-white md:static md:flex;
+    @apply fixed inset-y-0 left-0 z-30 hidden w-[240px] shrink-0 flex-col overflow-y-auto border-r border-[#e5e7ef] bg-white md:static md:flex;
   }
   .sidebar.open { display: flex; }
   .eyebrow { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: #797e94; font-weight: 800; }
@@ -153,17 +153,45 @@
 .sample-left svg { color: #129883; background: #daf7f1; }
 .sample-right svg { color: #d07a21; background: #fff0d6; }
 
-.canvas .react-flow__node-default {
-  width: 226px;
-  padding: 16px 18px;
+.knowledge-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  background: white;
+  padding: 12px 16px;
   border-radius: 14px;
   border: 1px solid #dbddec;
   box-shadow: 0 3px 12px #2d33510a, 0 1px 3px #2d335109;
-  color: #25263b;
+  color: #7161ce;
+  overflow-wrap: anywhere;
   text-align: left;
   cursor: grab;
 }
-.canvas .react-flow__node-default:hover, .canvas .react-flow__node-default.dragging {
+.knowledge-card.kind-domain {
+  background: linear-gradient(125deg, #eeeaff, #faf9ff);
+  border-color: #c5bbf6;
+  color: #5d41cb;
+}
+.knowledge-card.kind-topic { color: #346bc0; }
+.knowledge-card.kind-skill { color: #178578; }
+.branch-toggle {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  height: 26px;
+  width: 26px;
+  border-radius: 8px;
+  background: #f4f4fc;
+  color: #6056b0;
+  cursor: pointer;
+}
+.branch-toggle:hover { background: #dfdbfc; }
+.knowledge-card:hover, .dragging .knowledge-card, .inspected .knowledge-card {
   border-color: #9986ff;
   box-shadow: 0 0 0 3px #eae6ff, 0 4px 14px #4a36720c;
 }
@@ -184,6 +212,33 @@
   box-shadow: 0 2px 4px #2423380a;
 }
 .canvas .react-flow__controls-button { width: 36px; height: 36px; color: #5f617b; }
+.inspector {
+  @apply fixed inset-y-0 right-0 z-20 flex w-[400px] max-w-full shrink-0 flex-col border-l bg-white shadow-xl xl:static xl:shadow-none;
+}
+.notes-preview {
+  padding: 12px;
+  min-height: 168px;
+  border: 1px solid #dadee9;
+  border-radius: 9px;
+  font-size: 14px;
+  line-height: 1.65;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.notes-preview :is(h1, h2, h3, h4) { font-size: 1.12em; font-weight: 800; }
+.notes-preview > * + * { margin-top: 0.75em; }
+.notes-preview ul { padding-left: 1.25em; list-style: disc; }
+.notes-preview ol { padding-left: 1.25em; list-style: decimal; }
+.notes-preview a { color: #6047db; text-decoration: underline; }
+.notes-preview :is(code, pre) { background: #f3f4fa; border-radius: 5px; padding: 2px 4px; }
+.notes-preview pre, .notes-preview .katex-display { overflow-x: auto; padding: 6px; }
+.notes-preview blockquote { padding-left: 12px; border-left: 3px solid #cbc3fa; color: #62637b; }
+@container (max-width: 700px) {
+  .graph-counts > span, .graph-counts button span { display: none; }
+}
+@container (max-width: 540px) {
+  header .btn span { display: none; }
+}
 @media (max-width: 639px) {
   header .btn { padding: 8px 11px; }
   .illustration { transform: scale(.86); max-width: none; }

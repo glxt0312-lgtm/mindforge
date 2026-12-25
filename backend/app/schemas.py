@@ -105,3 +105,10 @@ class GraphNode(NodeOut):
 class GraphOut(BaseModel):
     nodes: list[GraphNode]
     edges: list[EdgeOut]
+
+
+class ImportSummary(BaseModel):
+    domains: int
+    topics: int
+    skills: int
+    status_counts: dict[Status, int]

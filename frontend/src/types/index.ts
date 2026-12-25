@@ -19,6 +19,23 @@ export const statuses = {
   learning: 'Изучаю / знаю плохо',
   known: 'Знаю',
 }
+export type Status = keyof typeof statuses
+export const statusColors: Record<Status, string> = {
+  unreviewed: '#E5E7EB', not_needed: '#9CA3AF', maybe_needed: '#60A5FA',
+  want_to_learn: '#F97316', learning: '#EAB308', known: '#22C55E',
+}
+export const statusKeys = Object.keys(statuses) as Status[]
+export interface Filters {
+  search: string
+  statuses: Status[]
+}
+
+export interface ImportSummary {
+  domains: number
+  topics: number
+  skills: number
+  status_counts: Record<Status, number>
+}
 export const relations = {
   hierarchy: 'Иерархия',
   prerequisite: 'Предварительное условие',

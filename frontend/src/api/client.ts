@@ -1,10 +1,10 @@
-import type { EdgeFields, Graph, GraphEdge, GraphNode, NodeFields, Workspace, WorkspaceFields } from '../types'
+import type { EdgeFields, Graph, GraphEdge, GraphNode, ImportSummary, NodeFields, Workspace, WorkspaceFields } from '../types'
 
 async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const response = await fetch('/api' + path, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: JSON.stringify(body),
+    headers: body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {},
+    body: body instanceof FormData ? body : JSON.stringify(body),
   })
   if (!response.ok) {
     const error = await response.json().catch(() => null)
@@ -24,7 +24,12 @@ export const api = {
   deleteWorkspace: (id: string) => request<void>('/workspaces/' + id, 'DELETE'),
 
   graph: (ws: string) => request<Graph>(`/workspaces/${ws}/graph`),
-  createNode: (ws: string, data: NodeFields & Position & { parent_id: string | null }) =>
+  importXlsx: (ws: string, file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    return request<ImportSummary>(`/workspaces/${ws}/import/xlsx`, 'POST', body)
+  },
+  createNode: (ws: string, data: NodeFields & { parent_id: string | null }) =>
     request<GraphNode>(`/workspaces/${ws}/nodes`, 'POST', data),
   updateNode: (id: string, data: NodeFields | Position) => request<GraphNode>('/nodes/' + id, 'PATCH', data),
   deleteNode: (id: string) => request<void>('/nodes/' + id, 'DELETE'),

@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import Settings
 from .db import Base, create_db_engine
-from .routers import graph, workspaces
+from .routers import graph, imports, workspaces
 
 
 @asynccontextmanager
@@ -28,3 +28,4 @@ app.add_middleware(
 )
 app.include_router(workspaces.router, prefix="/api")
 app.include_router(graph.router, prefix="/api")
+app.include_router(imports.router, prefix="/api")

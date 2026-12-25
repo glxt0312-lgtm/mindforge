@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
-import { AlertCircle, GitFork, Link2, LoaderCircle, Menu, Plus } from 'lucide-react'
+import { useDeferredValue, useEffect, useState } from 'react'
+import { AlertCircle, CheckCircle2, GitFork, Link2, LoaderCircle, Menu, Plus, X } from 'lucide-react'
 import { api } from './api/client'
 import { EmptyCanvas } from './components/EmptyCanvas'
 import Editor, { type Dialog } from './components/Editor'
 import GraphCanvas from './components/GraphCanvas'
+import NodeInspector from './components/NodeInspector'
 import WorkspaceSidebar, { WorkspaceIcon } from './components/WorkspaceSidebar'
-import type { Graph, Workspace } from './types'
+import type { Filters, Graph, ImportSummary, Workspace } from './types'
 
 const lastWorkspace = 'mindforge.workspace'
+const emptyFilters: Filters = { search: '', statuses: [] }
 
 export default function App() {
   const [items, setItems] = useState<Workspace[]>([])
@@ -18,11 +20,32 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [filters, setFilters] = useState(emptyFilters)
+  const deferredFilters = useDeferredValue(filters)
+  const [inspected, setInspected] = useState<string>()
+  const [dirty, setDirty] = useState(false)
+  const [summary, setSummary] = useState<ImportSummary>()
+  const node = graph?.nodes.find(n => n.id === inspected)
   const active = items.find(item => item.id === selected)
 
   function refresh() {
     setRevision(rev => rev + 1)
   }
+
+  function inspect(id?: string) {
+    if (id === inspected) return true
+    if (dirty && !window.confirm('Закрыть карточку без сохранения изменений?')) return false
+    setInspected(id)
+    setDirty(false)
+    setSummary(undefined)
+    return true
+  }
+
+  useEffect(() => {
+    if (!summary) return
+    const timer = window.setTimeout(() => setSummary(undefined), 6000)
+    return () => window.clearTimeout(timer)
+  }, [summary])
 
   useEffect(() => {
     let current = true
@@ -55,6 +78,9 @@ export default function App() {
   function select(id: string) {
     setSidebar(false)
     if (id !== selected) {
+      if (!inspect()) return
+      setSummary(undefined)
+      setFilters(emptyFilters)
       setGraph(null)
       setLoading(true)
       setSelected(id)
@@ -62,12 +88,19 @@ export default function App() {
   }
 
   function open(next: Dialog) {
+    if ((next.kind === 'workspace' || next.kind === 'import') && !inspect()) return
     setSidebar(false)
     setDialog(next)
   }
 
-  function saved(newId?: string) {
+  function saved(newId?: string, imported?: ImportSummary) {
     setDialog(null)
+    if (imported) {
+      setFilters(emptyFilters)
+      setLoading(true)
+      setSummary(imported)
+    }
+    if (dialog?.kind === 'workspace') setFilters(emptyFilters)
     if (newId) select(newId)
     refresh()
   }
@@ -77,7 +110,7 @@ export default function App() {
       const moved = await api.updateNode(id, { position_x: x, position_y: y })
       setGraph(previous => previous && ({
         ...previous,
-        nodes: previous.nodes.map(n => n.id === moved.id ? moved : n),
+        nodes: previous.nodes.map(n => n.id === moved.id ? { ...n, position_x: x, position_y: y } : n),
       }))
     } catch {
       setError('Не удалось сохранить положение узла. Загрузите граф заново.')
@@ -87,9 +120,11 @@ export default function App() {
   return (
     <div className="flex h-dvh">
       <WorkspaceSidebar items={items} active={active} open={sidebar} connected={!loading && !error}
+        filters={filters} onFilters={setFilters}
+        onImport={() => active && open({ kind: 'import', workspace: active })}
         onClose={() => setSidebar(false)} onSelect={select}
         onEdit={item => open({ kind: 'workspace', item })} onHelp={() => open({ kind: 'help' })} />
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col [container-type:inline-size]">
         <header className="flex h-[76px] shrink-0 items-center gap-2 border-b border-[#e7e8f0] bg-white px-3 md:gap-3 md:px-6">
           <button className="icon-btn md:hidden" onClick={() => setSidebar(true)} aria-label="Пространства"><Menu size={20} /></button>
           <WorkspaceIcon workspace={active} size={21} className="hidden shrink-0 text-[#7564d9] sm:block" />
@@ -98,7 +133,7 @@ export default function App() {
           </h1>
           {active && graph && !error && (
             <>
-              <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
+              <div className="graph-counts flex shrink-0 items-center gap-3 whitespace-nowrap text-xs font-semibold text-slate-500">
                 <span className="hidden items-center gap-1.5 border-l pl-3 lg:flex" title="Узлы">
                   <GitFork size={16} /> Узлов {graph.nodes.length}
                 </span>
@@ -127,15 +162,29 @@ export default function App() {
           ) : loading ? (
             <div className="empty-canvas"><LoaderCircle aria-label="Загрузка" className="animate-spin text-indigo-500" /></div>
           ) : graph?.nodes.length ? (
-            <GraphCanvas key={selected} graph={graph} move={move}
-              editNode={item => open({ kind: 'node', item })}
+            <GraphCanvas key={selected} graph={graph} move={move} filters={deferredFilters}
+              resetFilters={() => setFilters(emptyFilters)} selected={node?.id}
+              editNode={item => inspect(item.id)}
               editEdge={item => open({ kind: 'edge', item })}
               connect={(source, target) => open({ kind: 'edge', source, target })} />
           ) : (
             <EmptyCanvas workspace={!!active} create={() => open(active ? { kind: 'node' } : { kind: 'workspace' })} />
           )}
+          {summary && !loading && (
+            <div role="status" className="absolute inset-x-3 top-3 z-10 mx-auto flex w-fit items-center gap-3 rounded-xl border bg-white py-2 pl-4 pr-1 text-[13px] font-bold shadow-md">
+              <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
+              Доменов {summary.domains} · Направлений {summary.topics} · Навыков {summary.skills}
+              <button className="icon-btn" aria-label="Закрыть сводку" onClick={() => setSummary(undefined)}><X size={16} /></button>
+            </div>
+          )}
         </div>
       </main>
+      {node && graph && <NodeInspector key={node.id} node={node} nodes={graph.nodes} setDirty={setDirty}
+        close={() => inspect()} select={inspect} saved={deleted => {
+          if (deleted) setInspected(undefined)
+          setDirty(false)
+          refresh()
+        }} />}
       {dialog && <Editor key={dialog.kind} dialog={dialog} graph={graph ?? { nodes: [], edges: [] }}
         workspaceId={active?.id ?? ''} saved={saved} close={() => setDialog(null)} open={open} />}
     </div>

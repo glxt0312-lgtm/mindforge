@@ -20,6 +20,7 @@ dist/
 
 # Personal source file and editor files
 /RoadMap Примеров.xlsx
+/sample_data/RoadMap.xlsx
 ~$*.xlsx
 .idea/
 .vscode/

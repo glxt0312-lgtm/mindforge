@@ -3,14 +3,14 @@ import { ArrowRight, Plus, Trash2, X } from 'lucide-react'
 import { api } from '../api/client'
 import {
   nodeTypes, relations, statuses, workspaceTypes,
-  type EdgeFields, type Graph, type GraphEdge, type GraphNode,
+  type EdgeFields, type Graph, type GraphEdge, type GraphNode, type ImportSummary,
   type NodeFields, type Workspace, type WorkspaceFields,
 } from '../types'
-import { nextPosition } from '../positions'
 
 export type Dialog =
   | { kind: 'workspace'; item?: Workspace }
-  | { kind: 'node'; item?: GraphNode }
+  | { kind: 'node' }
+  | { kind: 'import'; workspace: Workspace }
   | { kind: 'edge'; item?: GraphEdge; source?: string; target?: string }
   | { kind: 'links' }
   | { kind: 'help' }
@@ -20,7 +20,7 @@ interface Props {
   workspaceId: string
   graph: Graph
   close: () => void
-  saved: (newId?: string) => void
+  saved: (newId?: string, summary?: ImportSummary) => void
   open: (dialog: Dialog) => void
 }
 
@@ -44,21 +44,21 @@ function WorkspaceForm({ item }: { item?: Workspace }) {
   )
 }
 
-function NodeForm({ item, nodes }: { item?: GraphNode; nodes: GraphNode[] }) {
+function NodeForm({ nodes }: { nodes: GraphNode[] }) {
   return (
     <>
       <label>Название
-        <input name="title" required pattern=".*\S.*" defaultValue={item?.title} placeholder="Например, Линейная алгебра" />
+        <input name="title" required pattern=".*\S.*" placeholder="Например, Линейная алгебра" />
       </label>
       <div className="grid gap-4 sm:grid-cols-[2fr_3fr]">
         <label>Тип узла
-          <select name="node_type" defaultValue={item?.node_type}>{options(nodeTypes)}</select>
+          <select name="node_type">{options(nodeTypes)}</select>
         </label>
         <label>Статус
-          <select name="status" defaultValue={item?.status}>{options(statuses)}</select>
+          <select name="status">{options(statuses)}</select>
         </label>
       </div>
-      {!item && nodes.length > 0 && (
+      {nodes.length > 0 && (
         <label>Родительский узел
           <select name="parent_id">
             <option value="">Без родителя</option>
@@ -67,7 +67,7 @@ function NodeForm({ item, nodes }: { item?: GraphNode; nodes: GraphNode[] }) {
         </label>
       )}
       <label>Заметки
-        <textarea name="content_md" rows={4} defaultValue={item?.content_md} placeholder="Определения, ссылки или примеры" />
+        <textarea name="content_md" rows={4} placeholder="Определения, ссылки или примеры" />
       </label>
     </>
   )
@@ -102,6 +102,7 @@ function Help() {
   return (
     <ol className="list-decimal space-y-3 pl-5 text-sm leading-6 text-slate-600">
       <li>Создайте пространство для курса, исследования или личных заметок. В каждом хранится отдельный граф.</li>
+      <li>Импортируйте RoadMap из .xlsx. Стрелки на карточках скрывают и раскрывают ветки. Поиск и фильтры показывают путь к совпадениям.</li>
       <li>Добавьте узел. Чтобы сразу связать его с существующим, выберите родителя в форме.</li>
       <li>Перетащите точку с правого края одного узла на левый край другого или нажмите «Связать».</li>
       <li>Нажмите на узел или линию связи для изменения и удаления. Все связи можно открыть по счётчику вверху.</li>
@@ -115,7 +116,8 @@ function heading(dialog: Dialog) {
     case 'help': return 'Как работать с графом'
     case 'links': return 'Связи графа'
     case 'workspace': return dialog.item ? 'Изменить пространство' : 'Новое пространство'
-    case 'node': return dialog.item ? 'Изменить узел' : 'Новый узел'
+    case 'node': return 'Новый узел'
+    case 'import': return 'Импорт RoadMap (.xlsx)'
     case 'edge': return dialog.item ? 'Изменить связь' : 'Новая связь'
   }
 }
@@ -144,7 +146,12 @@ export default function Editor({ dialog, workspaceId, graph, close, open, saved 
     setBusy(true)
     try {
       let nextId: string | undefined
-      if (dialog.kind === 'workspace') {
+      if (dialog.kind === 'import') {
+        const file = form.get('file')
+        if (!(file instanceof File)) throw new Error('Выберите файл .xlsx')
+        saved(undefined, await api.importXlsx(dialog.workspace.id, file))
+        return
+      } else if (dialog.kind === 'workspace') {
         const data: WorkspaceFields = {
           name: field('name'),
           type: field('type') as WorkspaceFields['type'],
@@ -160,12 +167,7 @@ export default function Editor({ dialog, workspaceId, graph, close, open, saved 
           content_md: field('content_md'),
           status: field('status') as NodeFields['status'],
         }
-        if (dialog.item && confirm) await api.deleteNode(dialog.item.id)
-        else if (dialog.item) await api.updateNode(dialog.item.id, data)
-        else {
-          const parent_id = field('parent_id') || null
-          await api.createNode(workspaceId, { ...data, parent_id, ...nextPosition(nodes, parent_id) })
-        }
+        await api.createNode(workspaceId, { ...data, parent_id: field('parent_id') || null })
       } else if (dialog.kind === 'edge') {
         const data: EdgeFields = {
           source_id: field('source_id'),
@@ -212,12 +214,20 @@ export default function Editor({ dialog, workspaceId, graph, close, open, saved 
         <form onSubmit={submit}>
           <fieldset className="grid gap-4" hidden={confirm} disabled={busy || confirm}>
             {dialog.kind === 'workspace' && <WorkspaceForm item={dialog.item} />}
-            {dialog.kind === 'node' && <NodeForm item={dialog.item} nodes={nodes} />}
+            {dialog.kind === 'import' && <>
+              <p className="text-sm leading-6 text-slate-600">
+                Карта добавится в «{dialog.workspace.name}». Существующие узлы сохранятся.
+                Повторная загрузка создаст ещё одну копию карты.
+              </p>
+              <label>Файл Excel
+                <input type="file" name="file" accept=".xlsx" required />
+              </label>
+            </>}
+            {dialog.kind === 'node' && <NodeForm nodes={nodes} />}
             {dialog.kind === 'edge' && <EdgeForm dialog={dialog} nodes={nodes} />}
           </fieldset>
           {confirm && <p className="text-sm leading-6 text-slate-600">
             {dialog.kind === 'workspace' && `Удалить «${dialog.item?.name}» со всеми узлами и связями?`}
-            {dialog.kind === 'node' && `Удалить «${dialog.item?.title}» и его связи? Остальные узлы сохранятся.`}
             {dialog.kind === 'edge' && 'Удалить связь? Оба узла останутся на холсте.'}
           </p>}
           {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
@@ -227,7 +237,7 @@ export default function Editor({ dialog, workspaceId, graph, close, open, saved 
             <button type="button" className="btn secondary" disabled={busy}
               onClick={() => confirm ? setConfirm(false) : close()}>Отмена</button>
             <button className={`btn ${confirm ? 'danger' : 'primary'}`} type="submit" disabled={busy}>
-              {confirm ? 'Удалить' : item ? 'Сохранить' : 'Создать'}
+              {busy ? 'Подождите…' : dialog.kind === 'import' ? 'Импортировать' : confirm ? 'Удалить' : item ? 'Сохранить' : 'Создать'}
             </button>
           </div>
         </form>
