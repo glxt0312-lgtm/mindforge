@@ -5,6 +5,7 @@ import { EmptyCanvas } from './components/EmptyCanvas'
 import Editor, { type Dialog } from './components/Editor'
 import GraphCanvas from './components/GraphCanvas'
 import NodeInspector from './components/NodeInspector'
+import TelemetryModal from './components/TelemetryModal'
 import WorkspaceSidebar, { WorkspaceIcon } from './components/WorkspaceSidebar'
 import type { Filters, Graph, ImportSummary, Workspace } from './types'
 
@@ -23,6 +24,9 @@ export default function App() {
   const [filters, setFilters] = useState(emptyFilters)
   const deferredFilters = useDeferredValue(filters)
   const [inspected, setInspected] = useState<string>()
+  const [second, setSecond] = useState<string>()
+  const [examOpen, setExamOpen] = useState(false)
+  const [telemetry, setTelemetry] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [summary, setSummary] = useState<ImportSummary>()
   const node = graph?.nodes.find(n => n.id === inspected)
@@ -36,9 +40,20 @@ export default function App() {
     if (id === inspected) return true
     if (dirty && !window.confirm('Закрыть карточку без сохранения изменений?')) return false
     setInspected(id)
+    setSecond(undefined)
+    setExamOpen(false)
     setDirty(false)
     setSummary(undefined)
     return true
+  }
+
+  function pickNode(id: string, shift: boolean) {
+    if (shift && inspected && inspected !== id) {
+      setSecond(second === id ? undefined : id)
+      setExamOpen(true)
+    } else if (inspect(id)) {
+      setSecond(undefined)
+    }
   }
 
   useEffect(() => {
@@ -122,6 +137,7 @@ export default function App() {
       <WorkspaceSidebar items={items} active={active} open={sidebar} connected={!loading && !error}
         filters={filters} onFilters={setFilters}
         onImport={() => active && open({ kind: 'import', workspace: active })}
+        onTelemetry={() => { setSidebar(false); setTelemetry(true) }}
         onClose={() => setSidebar(false)} onSelect={select}
         onEdit={item => open({ kind: 'workspace', item })} onHelp={() => open({ kind: 'help' })} />
       <main className="flex min-w-0 flex-1 flex-col [container-type:inline-size]">
@@ -164,7 +180,7 @@ export default function App() {
           ) : graph?.nodes.length ? (
             <GraphCanvas key={selected} graph={graph} move={move} filters={deferredFilters}
               resetFilters={() => setFilters(emptyFilters)} selected={node?.id}
-              editNode={item => inspect(item.id)}
+              second={second} editNode={(item, shift) => pickNode(item.id, shift)}
               editEdge={item => open({ kind: 'edge', item })}
               connect={(source, target) => open({ kind: 'edge', source, target })} />
           ) : (
@@ -180,11 +196,14 @@ export default function App() {
         </div>
       </main>
       {node && graph && <NodeInspector key={node.id} node={node} nodes={graph.nodes} setDirty={setDirty}
+        examOpen={examOpen} setExamOpen={setExamOpen} second={second} setSecond={setSecond}
+        onApplied={refresh}
         close={() => inspect()} select={inspect} saved={deleted => {
           if (deleted) setInspected(undefined)
           setDirty(false)
           refresh()
         }} />}
+      {telemetry && <TelemetryModal close={() => setTelemetry(false)} />}
       {dialog && <Editor key={dialog.kind} dialog={dialog} graph={graph ?? { nodes: [], edges: [] }}
         workspaceId={active?.id ?? ''} saved={saved} close={() => setDialog(null)} open={open} />}
     </div>

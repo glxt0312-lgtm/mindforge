@@ -1,7 +1,7 @@
 from collections import Counter, defaultdict
 from typing import get_args
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -10,6 +10,7 @@ from ..models import Edge, Node
 from ..schemas import (
     EdgeCreate, EdgeOut, EdgePatch, GraphNode, GraphOut, NodeCreate, NodeOut, NodePatch, Status,
 )
+from ..services import exporter
 from .workspaces import require_workspace
 
 router = APIRouter(tags=["graph"])
@@ -27,6 +28,20 @@ def require_edge(db: DB, edge_id: str) -> Edge:
     if edge is None:
         raise HTTPException(404, "Связь не найдена")
     return edge
+
+
+@router.get("/workspaces/{workspace_id}/export/markdown")
+def export_markdown(workspace_id: str, db: DB, node_id: str | None = None) -> Response:
+    workspace = require_workspace(db, workspace_id)
+    root = require_node(db, node_id, workspace_id) if node_id is not None else None
+    nodes = db.scalars(
+        select(Node).where(Node.workspace_id == workspace_id)
+        .order_by(Node.order_index, Node.created_at, Node.id)
+    ).all()
+    return Response(
+        exporter.markdown(workspace.name, nodes, root), media_type="text/markdown",
+        headers={"Content-Disposition": exporter.attachment(root.title if root else workspace.name)},
+    )
 
 
 @router.get("/workspaces/{workspace_id}/graph")

@@ -1,7 +1,8 @@
 import json
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
+from sqlalchemy import delete
 
 from ..db import DB
 from ..models import Edge, Node
@@ -13,7 +14,11 @@ router = APIRouter(tags=["imports"])
 
 
 @router.post("/workspaces/{workspace_id}/import/xlsx")
-def import_xlsx(workspace_id: str, file: UploadFile, db: DB) -> ImportSummary:
+def import_xlsx(
+    workspace_id: str, file: UploadFile, db: DB,
+    replace_existing: bool = Query(False),
+    replace_field: bool | None = Form(None, alias="replace_existing"),
+) -> ImportSummary:
     require_workspace(db, workspace_id)
     if not (file.filename or "").lower().endswith(".xlsx"):
         raise HTTPException(422, "Выберите файл .xlsx.")
@@ -21,6 +26,13 @@ def import_xlsx(workspace_id: str, file: UploadFile, db: DB) -> ImportSummary:
         roadmap = parse_xlsx(file.file)
     except RoadMapError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+    # Parse before deleting. Both deletes and the new graph share a single commit.
+    if replace_field is not None:
+        replace_existing = replace_field
+    if replace_existing:
+        db.execute(delete(Edge).where(Edge.workspace_id == workspace_id))
+        db.execute(delete(Node).where(Node.workspace_id == workspace_id))
 
     # Cell addresses are unique within this sheet. Allocate fresh IDs per import.
     ids = {n.excel_cell: str(uuid4()) for n in roadmap.nodes}

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, FiniteFloat, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, FiniteFloat, StringConstraints, field_validator, model_validator
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 WorkspaceType = Literal["roadmap", "research", "custom"]
@@ -112,3 +112,74 @@ class ImportSummary(BaseModel):
     topics: int
     skills: int
     status_counts: dict[Status, int]
+
+
+ExamMode = Literal["blitz", "feynman", "cross_node"]
+
+
+class ExamCreate(Payload):
+    workspace_id: Name
+    node_ids: list[Name]
+    mode: ExamMode
+
+    @model_validator(mode="after")
+    def check_selection(self):
+        count = 2 if self.mode == "cross_node" else 1
+        if len(self.node_ids) != count or len(set(self.node_ids)) != count:
+            raise ValueError("Для сравнения нужны два разных узла, для остальных режимов — один")
+        return self
+
+
+class ExamReply(Payload):
+    answer: Name
+
+
+class ExamMessage(Payload):
+    role: Literal["assistant", "user"]
+    content: str
+    meta: dict = {}
+
+
+class ExamSessionOut(Payload):
+    id: str
+    workspace_id: str
+    node_ids: list[str]
+    mode: ExamMode
+    status: Literal["active", "completed"]
+    messages: list[ExamMessage]
+    score: float | None
+    verified_status: Verification | None
+    suggested_status: Status | None
+    gaps_md: str
+    created_at: datetime
+    finished_at: datetime | None
+    applied: bool
+
+
+class RunStats(BaseModel):
+    total_calls: int
+    failed_calls: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    avg_latency_ms: float
+
+
+class AgentRunOut(Payload):
+    id: str
+    workspace_id: str | None
+    agent_name: str
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    latency_ms: int
+    success: bool
+    error_text: str | None
+    created_at: datetime
+
+
+class TelemetrySummary(RunStats):
+    by_model: dict[str, RunStats]
+    by_agent: dict[str, RunStats]
+    recent_runs: list[AgentRunOut]

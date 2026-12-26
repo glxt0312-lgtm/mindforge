@@ -103,3 +103,30 @@ def test_import_isolation_and_skill_stats(tmp_path, monkeypatch):
             stats = next(n["stats"] for n in updated if n["id"] == parent["id"])
             assert stats["known"] == parent["stats"]["known"] + 1
             assert stats["learning"] == parent["stats"]["learning"] - 1
+
+
+def test_replace_existing_is_atomic_and_scoped(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'replace.db'}")
+    book = Workbook()
+    book.active["B5"], book.active["B6"], book.active["B7"] = "math", "Алгебра", "Вектор"
+    stream = BytesIO()
+    book.save(stream)
+    files = {"file": ("new.xlsx", stream.getvalue())}
+    with TestClient(app) as client:
+        ws = "/api/workspaces"
+        first, other = [f"{ws}/" + client.post(ws, json={"name": name}).json()["id"]
+                        for name in ("Первая", "Вторая")]
+        for path in (first, other, first):
+            assert client.post(f"{path}/import/xlsx", files=files).is_success
+        before = client.get(f"{first}/graph").json()
+        untouched = client.get(f"{other}/graph").json()
+        assert len(before["nodes"]) == 6 and len(before["edges"]) == 4
+        url = f"{first}/import/xlsx"
+        bad = client.post(url, files={"file": ("bad.xlsx", b"bad")}, params={"replace_existing": True})
+        assert bad.status_code == 422 and client.get(f"{first}/graph").json() == before
+        for source in ("data", "params"):
+            assert client.post(url, files=files, **{source: {"replace_existing": "true"}}).is_success
+            graph = client.get(f"{first}/graph").json()
+            assert len(graph["nodes"]) == 3 and len(graph["edges"]) == 2
+            assert not {n["id"] for n in before["nodes"]} & {n["id"] for n in graph["nodes"]}
+            assert client.get(f"{other}/graph").json() == untouched

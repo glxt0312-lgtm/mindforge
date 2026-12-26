@@ -5,17 +5,21 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import Settings
 from .db import Base, create_db_engine
-from .routers import graph, imports, workspaces
+from .routers import examiner, graph, imports, telemetry, workspaces
+from .services.llm_client import LLMClient
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    engine = create_db_engine(Settings().database_url)
+    settings = Settings()
+    engine = create_db_engine(settings.database_url)
     app.state.engine = engine
+    app.state.llm = LLMClient(settings, engine)
     try:
         Base.metadata.create_all(engine)
         yield
     finally:
+        app.state.llm.sdk.close()
         engine.dispose()
 
 
@@ -29,3 +33,5 @@ app.add_middleware(
 app.include_router(workspaces.router, prefix="/api")
 app.include_router(graph.router, prefix="/api")
 app.include_router(imports.router, prefix="/api")
+app.include_router(examiner.router, prefix="/api")
+app.include_router(telemetry.router, prefix="/api")

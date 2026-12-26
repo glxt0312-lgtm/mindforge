@@ -106,6 +106,7 @@ function Help() {
       <li>Добавьте узел. Чтобы сразу связать его с существующим, выберите родителя в форме.</li>
       <li>Перетащите точку с правого края одного узла на левый край другого или нажмите «Связать».</li>
       <li>Нажмите на узел или линию связи для изменения и удаления. Все связи можно открыть по счётчику вверху.</li>
+      <li>Откройте «Экзаменатор» для проверки навыка. Для сравнения выберите второй узел в панели или щёлкните по нему с зажатой Shift.</li>
       <li>Перетаскивайте узлы и холст мышью. Колесо меняет масштаб. Кнопка в виде рамки показывает весь граф.</li>
     </ol>
   )
@@ -127,6 +128,7 @@ export default function Editor({ dialog, workspaceId, graph, close, open, saved 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
+  const [replace, setReplace] = useState(false)
   const item = 'item' in dialog ? dialog.item : undefined
   const { nodes, edges } = graph
 
@@ -149,7 +151,7 @@ export default function Editor({ dialog, workspaceId, graph, close, open, saved 
       if (dialog.kind === 'import') {
         const file = form.get('file')
         if (!(file instanceof File)) throw new Error('Выберите файл .xlsx')
-        saved(undefined, await api.importXlsx(dialog.workspace.id, file))
+        saved(undefined, await api.importXlsx(dialog.workspace.id, file, replace))
         return
       } else if (dialog.kind === 'workspace') {
         const data: WorkspaceFields = {
@@ -215,13 +217,19 @@ export default function Editor({ dialog, workspaceId, graph, close, open, saved 
           <fieldset className="grid gap-4" hidden={confirm} disabled={busy || confirm}>
             {dialog.kind === 'workspace' && <WorkspaceForm item={dialog.item} />}
             {dialog.kind === 'import' && <>
-              <p className="text-sm leading-6 text-slate-600">
-                Карта добавится в «{dialog.workspace.name}». Существующие узлы сохранятся.
-                Повторная загрузка создаст ещё одну копию карты.
-              </p>
               <label>Файл Excel
                 <input type="file" name="file" accept=".xlsx" required />
               </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" className="mt-0 h-4 w-4 accent-indigo-600"
+                  checked={replace} onChange={event => setReplace(event.target.checked)} />
+                Заменить текущую карту
+              </label>
+              <p className={`text-sm leading-6 ${replace ? 'text-red-700' : 'text-slate-600'}`}>
+                {replace
+                  ? `Все узлы, заметки и связи в «${dialog.workspace.name}» будут удалены. Отменить замену нельзя.`
+                  : `Карта добавится в «${dialog.workspace.name}». Повторная загрузка создаст ещё одну копию.`}
+              </p>
             </>}
             {dialog.kind === 'node' && <NodeForm nodes={nodes} />}
             {dialog.kind === 'edge' && <EdgeForm dialog={dialog} nodes={nodes} />}
@@ -236,8 +244,8 @@ export default function Editor({ dialog, workspaceId, graph, close, open, saved 
               disabled={busy} onClick={() => { setError(''); setConfirm(true) }}><Trash2 size={18} /></button>}
             <button type="button" className="btn secondary" disabled={busy}
               onClick={() => confirm ? setConfirm(false) : close()}>Отмена</button>
-            <button className={`btn ${confirm ? 'danger' : 'primary'}`} type="submit" disabled={busy}>
-              {busy ? 'Подождите…' : dialog.kind === 'import' ? 'Импортировать' : confirm ? 'Удалить' : item ? 'Сохранить' : 'Создать'}
+            <button className={`btn ${confirm || replace ? 'danger' : 'primary'}`} type="submit" disabled={busy}>
+              {busy ? 'Подождите…' : replace ? 'Заменить карту' : dialog.kind === 'import' ? 'Импортировать' : confirm ? 'Удалить' : item ? 'Сохранить' : 'Создать'}
             </button>
           </div>
         </form>

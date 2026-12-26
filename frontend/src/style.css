@@ -215,6 +215,22 @@
 .inspector {
   @apply fixed inset-y-0 right-0 z-20 flex w-[400px] max-w-full shrink-0 flex-col border-l bg-white shadow-xl xl:static xl:shadow-none;
 }
+.inspector-tab {
+  @apply flex items-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-bold text-slate-500 hover:text-indigo-700 sm:px-3;
+}
+.inspector-tab[aria-pressed=true] { @apply bg-white text-indigo-700 shadow-sm; }
+.exam-panel .notes-preview { padding: 0; min-height: 0; border: none; border-radius: 0; }
+.exam-answer {
+  @apply ml-auto w-fit max-w-[95%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-indigo-50 px-3 py-2 leading-6;
+  overflow-wrap: anywhere;
+}
+.telemetry { width: min(950px, calc(100% - 28px)); }
+.telemetry .inspector-tab[aria-pressed=true] { @apply bg-violet-50 shadow-none; }
+.telemetry table { @apply w-full whitespace-nowrap text-left text-[13px] tabular-nums; }
+.telemetry th { @apply sticky top-0 bg-slate-50 text-xs text-slate-500; }
+.telemetry td, .telemetry th { @apply px-3 py-2.5; }
+.telemetry td { @apply border-t border-slate-100 align-top; }
+.telemetry tr:hover td { @apply bg-slate-50; }
 .notes-preview {
   padding: 12px;
   min-height: 168px;

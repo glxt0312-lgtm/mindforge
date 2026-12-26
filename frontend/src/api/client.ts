@@ -1,4 +1,7 @@
-import type { EdgeFields, Graph, GraphEdge, GraphNode, ImportSummary, NodeFields, Workspace, WorkspaceFields } from '../types'
+import type {
+  EdgeFields, ExamMode, ExamSession, Graph, GraphEdge, GraphNode, ImportSummary, NodeFields,
+  TelemetrySummary, Workspace, WorkspaceFields,
+} from '../types'
 
 async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const response = await fetch('/api' + path, {
@@ -24,11 +27,22 @@ export const api = {
   deleteWorkspace: (id: string) => request<void>('/workspaces/' + id, 'DELETE'),
 
   graph: (ws: string) => request<Graph>(`/workspaces/${ws}/graph`),
-  importXlsx: (ws: string, file: File) => {
+  importXlsx: (ws: string, file: File, replace: boolean) => {
     const body = new FormData()
     body.append('file', file)
+    body.append('replace_existing', String(replace))
     return request<ImportSummary>(`/workspaces/${ws}/import/xlsx`, 'POST', body)
   },
+  markdownUrl: (ws: string, node?: string) =>
+    `/api/workspaces/${ws}/export/markdown` + (node ? `?node_id=${encodeURIComponent(node)}` : ''),
+
+  startExam: (workspace_id: string, node_ids: string[], mode: ExamMode) =>
+    request<ExamSession>('/examiner/sessions', 'POST', { workspace_id, node_ids, mode }),
+  reply: (id: string, answer: string) =>
+    request<ExamSession>(`/examiner/sessions/${id}/reply`, 'POST', { answer }),
+  apply: (id: string) => request<ExamSession>(`/examiner/sessions/${id}/apply`, 'POST'),
+  sessions: (node: string) => request<ExamSession[]>(`/nodes/${node}/sessions`),
+  telemetry: () => request<TelemetrySummary>('/telemetry/summary'),
   createNode: (ws: string, data: NodeFields & { parent_id: string | null }) =>
     request<GraphNode>(`/workspaces/${ws}/nodes`, 'POST', data),
   updateNode: (id: string, data: NodeFields | Position) => request<GraphNode>('/nodes/' + id, 'PATCH', data),

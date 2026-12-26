@@ -95,3 +95,56 @@ export interface Graph {
   nodes: GraphNode[]
   edges: GraphEdge[]
 }
+
+export const examModes = {
+  blitz: 'Блиц',
+  feynman: 'Фейнман',
+  cross_node: 'Сравнение двух узлов',
+}
+export const verificationLabels = {
+  verified: 'Подтверждено',
+  partial: 'Частично',
+  gap: 'Есть пробелы',
+}
+export type ExamMode = keyof typeof examModes
+export interface ExamSession {
+  id: string
+  workspace_id: string
+  node_ids: string[]
+  mode: ExamMode
+  status: 'active' | 'completed'
+  messages: { role: 'assistant' | 'user'; content: string; meta: Record<string, unknown> }[]
+  score: number | null
+  verified_status: GraphNode['verified_status']
+  suggested_status: Status | null
+  gaps_md: string
+  created_at: string
+  finished_at: string | null
+  applied: boolean
+}
+
+interface Usage {
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+}
+export interface RunStats extends Usage {
+  total_calls: number
+  failed_calls: number
+  avg_latency_ms: number
+}
+export interface AgentRun extends Usage {
+  id: string
+  workspace_id: string | null
+  agent_name: string
+  model: string
+  latency_ms: number
+  success: boolean
+  error_text: string | null
+  created_at: string
+}
+export interface TelemetrySummary extends RunStats {
+  by_model: Record<string, RunStats>
+  by_agent: Record<string, RunStats>
+  recent_runs: AgentRun[]
+}

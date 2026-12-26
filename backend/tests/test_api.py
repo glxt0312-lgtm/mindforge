@@ -151,3 +151,30 @@ def test_rejected_edge_change_preserves_hierarchy(client):
     assert client.patch(path, json={"relation_type": "semantic"}).status_code == 409
     assert client.get(f"/api/nodes/{b}").json()["parent_id"] == a
     assert client.get(path).json()["relation_type"] == "hierarchy"
+
+
+def test_markdown_workspace_and_branch(client):
+    ws = create(client, WS, name="Карта")
+    path = f"{WS}/{ws}"
+    root = create(client, f"{path}/nodes", title="Алгебра")
+    create(client, f"{path}/nodes", title="Позже", parent_id=root, order_index=2)
+    notes = "Строка $x^2$\n\n$$\n\\sum_i x_i\n$$"
+    leaf = create(client, f"{path}/nodes", title="Сначала", parent_id=root,
+                  content_md=notes, order_index=1, status="known")
+    client.patch(f"/api/nodes/{leaf}", json={"verified_status": "verified"})
+    separate = create(client, f"{path}/nodes", title="Отдельно")
+    create(client, f"{path}/edges", source_id=root, target_id=separate, relation_type="semantic")
+    other = create(client, WS, name="Другая")
+    foreign = create(client, f"{WS}/{other}/nodes", title="Скрыто")
+    url = f"{path}/export/markdown"
+    response = client.get(url)
+    assert response.headers["content-type"].startswith("text/markdown")
+    assert "attachment" in response.headers["content-disposition"]
+    assert response.text.startswith("# Карта\n") and "## Отдельно" in response.text
+    assert "Скрыто" not in response.text and notes in response.text
+    branch = client.get(url, params={"node_id": root})
+    assert branch.headers["content-disposition"].endswith(".md")
+    assert branch.text.startswith("# Алгебра\n") and "Отдельно" not in branch.text
+    assert branch.text.index("## Сначала") < branch.text.index("## Позже")
+    assert all(s in branch.text for s in (notes, "known", "verified"))
+    assert client.get(url, params={"node_id": foreign}).status_code == 404

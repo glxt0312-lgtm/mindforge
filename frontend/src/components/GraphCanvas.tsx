@@ -12,7 +12,8 @@ interface Props {
   graph: Graph
   filters: Filters
   selected?: string
-  editNode: (node: GraphNode) => void
+  second?: string
+  editNode: (node: GraphNode, shift: boolean) => void
   editEdge: (edge: GraphEdge) => void
   connect: (source: string, target: string) => void
   move: (id: string, x: number, y: number) => void
@@ -33,7 +34,7 @@ function closedTopics(graph: Graph) {
   return new Set(graph.nodes.filter(n => n.node_type === 'topic').map(n => n.id))
 }
 
-function Flow({ graph, filters, selected, editNode, editEdge, connect, move, resetFilters }: Props) {
+function Flow({ graph, filters, selected, second, editNode, editEdge, connect, move, resetFilters }: Props) {
   const { setViewport } = useReactFlow()
   const width = useStore(state => state.width)
   const height = useStore(state => state.height)
@@ -67,8 +68,8 @@ function Flow({ graph, filters, selected, editNode, editEdge, connect, move, res
   const cards = useMemo(() => visible.nodes.map((item): KnowledgeNode => ({
     id: item.id, type: 'knowledge', ...card, position: points.get(item.id)!,
     data: { item, expandable: visible.parents.has(item.id), collapsed: hidden.has(item.id), toggle },
-    ariaLabel: item.title, className: selected === item.id ? 'inspected' : '',
-  })), [visible, points, hidden, toggle, selected])
+    ariaLabel: item.title, className: selected === item.id || second === item.id ? 'inspected' : '',
+  })), [visible, points, hidden, toggle, selected, second])
   const [nodes, setNodes, onNodesChange] = useNodesState(cards)
   useLayoutEffect(() => { setNodes(cards) }, [cards, setNodes])
 
@@ -136,7 +137,7 @@ function Flow({ graph, filters, selected, editNode, editEdge, connect, move, res
     <>
       <ReactFlow<KnowledgeNode> nodes={nodes} nodeTypes={nodeTypes} edges={edges} onNodesChange={onNodesChange}
         onNodeDragStop={(_, node) => move(node.id, node.position.x, node.position.y)}
-        onNodeClick={(_, node) => editNode(node.data.item)}
+        selectionKeyCode={null} onNodeClick={(event, node) => editNode(node.data.item, event.shiftKey)}
         onEdgeClick={(_, edge) => editEdge(visible.edges.find(e => e.id === edge.id)!)}
         onConnect={c => connect(c.source, c.target)}
         isValidConnection={c => c.source !== c.target}

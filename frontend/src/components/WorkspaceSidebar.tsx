@@ -1,7 +1,8 @@
 import {
-  Blocks, Check, CircleHelp, Database, FileSpreadsheet, FlaskConical, Map, Pencil, Plus,
+  Activity, Blocks, Check, CircleHelp, Database, Download, FileSpreadsheet, FlaskConical, Map, Pencil, Plus,
   Search, Workflow, X, type LucideProps,
 } from 'lucide-react'
+import { api } from '../api/client'
 import { statuses, statusKeys, statusColors, type Filters, type Workspace } from '../types'
 
 const workspaceIcons = { custom: Blocks, research: FlaskConical, roadmap: Map }
@@ -20,6 +21,7 @@ interface Props {
   onSelect: (id: string) => void
   onEdit: (workspace?: Workspace) => void
   onImport: () => void
+  onTelemetry: () => void
   filters: Filters
   onFilters: (filters: Filters) => void
   onHelp: () => void
@@ -72,6 +74,11 @@ export default function WorkspaceSidebar(props: Props) {
           <FileSpreadsheet size={16} className="text-emerald-600" /> Импорт RoadMap (.xlsx)
         </button>
         {props.active && (
+          <a className="btn secondary mx-4 mt-2 shrink-0 px-2" download href={api.markdownUrl(props.active.id)}>
+            <Download size={16} className="text-indigo-600" /> Экспорт карты в .md
+          </a>
+        )}
+        {props.active && (
           <section className="mx-4 mt-5 border-t border-slate-200 pt-4">
             <div className="relative">
               <Search size={16} className="absolute left-3 top-3 text-slate-400" />
@@ -100,6 +107,8 @@ export default function WorkspaceSidebar(props: Props) {
           </section>
         )}
         <div className="mt-auto px-4 pb-5 pt-4">
+          <button className="flex w-full items-center gap-2.5 rounded-lg px-2 py-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-100"
+            onClick={props.onTelemetry}><Activity size={17} /> Телеметрия / Токены</button>
           <button className="flex w-full items-center gap-2.5 rounded-lg px-2 py-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-100"
             onClick={props.onHelp}><CircleHelp size={17} /> Как работать с графом</button>
           <div className="mt-3 flex items-center gap-2.5 border-t border-slate-200 px-2 pt-5 text-xs font-medium text-slate-500">

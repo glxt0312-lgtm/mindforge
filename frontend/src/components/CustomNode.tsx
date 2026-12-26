@@ -1,13 +1,20 @@
 import { memo } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import {
-  BookMarked, ChevronDown, ChevronRight, FileText, Layers3, Lightbulb, Network, NotebookPen,
+  BadgeCheck, BookMarked, ChevronDown, ChevronRight, CircleAlert, CircleDashed, FileText,
+  Layers3, Lightbulb, Network, NotebookPen,
 } from 'lucide-react'
-import { nodeTypes, statusColors, statuses, type GraphNode } from '../types'
+import { nodeTypes, statusColors, statuses, verificationLabels, type GraphNode } from '../types'
 
 const icons = {
   skill: BookMarked, domain: Layers3, topic: Network,
   paper: FileText, concept: Lightbulb, note: NotebookPen,
+}
+
+const marks = {
+  verified: <BadgeCheck size={16} className="text-emerald-600" />,
+  partial: <CircleDashed size={15} className="text-amber-600" />,
+  gap: <CircleAlert size={15} className="text-rose-600" />,
 }
 
 export type KnowledgeNode = Node<{
@@ -23,6 +30,12 @@ function CustomNode({ data }: NodeProps<KnowledgeNode>) {
   const { stats } = item
   const total = stats ? Object.values(stats).reduce((a, b) => a + b, 0) : 0
   const color = statusColors[item.status]
+  const verified = item.verified_status
+  const mark = verified && (
+    <span role="img" aria-label={verificationLabels[verified]} title={verificationLabels[verified]}>
+      {marks[verified]}
+    </span>
+  )
   return (
     <div className={`knowledge-card kind-${item.node_type}`} title={item.title}>
       <Handle type="target" position={Position.Left} />
@@ -45,12 +58,13 @@ function CustomNode({ data }: NodeProps<KnowledgeNode>) {
             <div className="h-full rounded-full bg-emerald-500" style={{ width: `${total ? 100 * stats.known / total : 0}%` }} />
           </div>
           <span className="text-xs font-bold tabular-nums text-slate-600">{stats.known}/{total}</span>
+          {mark}
         </div>
       ) : (
         <span className="flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold text-slate-700"
           style={{ backgroundColor: color + '2b' }}>
           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-          {statuses[item.status]}
+          {statuses[item.status]} {mark}
         </span>
       )}
       <Handle type="source" position={Position.Right} />
