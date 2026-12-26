@@ -1,10 +1,10 @@
 import { memo } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import {
-  BadgeCheck, BookMarked, ChevronDown, ChevronRight, CircleAlert, CircleDashed, FileText,
-  Layers3, Lightbulb, Network, NotebookPen,
+  ArrowLeftRight, BadgeCheck, BookMarked, ChevronDown, ChevronRight, CircleAlert, CircleDashed,
+  FileText, Layers3, Lightbulb, Network, NotebookPen, Zap,
 } from 'lucide-react'
-import { nodeTypes, statusColors, statuses, verificationLabels, type GraphNode } from '../types'
+import { examModes, nodeTypes, statusColors, statuses, verificationLabels, type GraphNode } from '../types'
 
 const icons = {
   skill: BookMarked, domain: Layers3, topic: Network,
@@ -15,6 +15,29 @@ const marks = {
   verified: <BadgeCheck size={16} className="text-emerald-600" />,
   partial: <CircleDashed size={15} className="text-amber-600" />,
   gap: <CircleAlert size={15} className="text-rose-600" />,
+}
+
+const modeIcons = { blitz: Zap, feynman: Lightbulb, cross_node: ArrowLeftRight }
+const badgeColors = {
+  verified: 'bg-emerald-100 text-emerald-700',
+  partial: 'bg-yellow-100 text-yellow-800',
+  gap: 'bg-red-100 text-red-700',
+}
+
+function ModeBadges({ item }: { item: GraphNode }) {
+  if (item.node_type !== 'skill' && item.node_type !== 'topic') return null
+  return (Object.keys(modeIcons) as (keyof typeof modeIcons)[]).map(mode => {
+    const result = item.mode_verifications?.[mode]
+    if (!result) return null
+    const ModeIcon = modeIcons[mode]
+    const label = `${mode === 'cross_node' ? 'Cross-Node' : examModes[mode]}: ${Math.round(result.score * 100)}%`
+    return (
+      <span key={mode} role="img" title={label} aria-label={`${label}, ${verificationLabels[result.status]}`}
+        className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${badgeColors[result.status]}`}>
+        <ModeIcon size={13} strokeWidth={2.3} />
+      </span>
+    )
+  })
 }
 
 export type KnowledgeNode = Node<{
@@ -41,6 +64,9 @@ function CustomNode({ data }: NodeProps<KnowledgeNode>) {
       <Handle type="target" position={Position.Left} />
       <div className="flex items-center gap-1.5 text-[11px] font-bold">
         <Icon size={14} />{nodeTypes[item.node_type]}
+        <span className={`ml-auto flex gap-1 ${expandable ? 'mr-7' : ''}`}>
+          <ModeBadges item={item} />
+        </span>
         {expandable && <button type="button" className="branch-toggle nodrag nopan"
           aria-label={`${collapsed ? 'Раскрыть' : 'Свернуть'} ${item.title}`}
           title={collapsed ? 'Раскрыть ветку' : 'Свернуть ветку'}

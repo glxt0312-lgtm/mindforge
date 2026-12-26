@@ -197,7 +197,7 @@ export default function App() {
       </main>
       {node && graph && <NodeInspector key={node.id} node={node} nodes={graph.nodes} setDirty={setDirty}
         examOpen={examOpen} setExamOpen={setExamOpen} second={second} setSecond={setSecond}
-        onApplied={refresh}
+        onExamChange={refresh}
         close={() => inspect()} select={inspect} saved={deleted => {
           if (deleted) setInspected(undefined)
           setDirty(false)

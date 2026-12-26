@@ -40,7 +40,8 @@ export const api = {
     request<ExamSession>('/examiner/sessions', 'POST', { workspace_id, node_ids, mode }),
   reply: (id: string, answer: string) =>
     request<ExamSession>(`/examiner/sessions/${id}/reply`, 'POST', { answer }),
-  apply: (id: string) => request<ExamSession>(`/examiner/sessions/${id}/apply`, 'POST'),
+  apply: (id: string, update_status = true) =>
+    request<ExamSession>(`/examiner/sessions/${id}/apply`, 'POST', { update_status }),
   sessions: (node: string) => request<ExamSession[]>(`/nodes/${node}/sessions`),
   telemetry: () => request<TelemetrySummary>('/telemetry/summary'),
   createNode: (ws: string, data: NodeFields & { parent_id: string | null }) =>

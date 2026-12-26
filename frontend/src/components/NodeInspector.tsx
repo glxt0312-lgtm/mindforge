@@ -19,11 +19,11 @@ interface Props {
   setSecond: (id?: string) => void
   examOpen: boolean
   setExamOpen: (open: boolean) => void
-  onApplied: () => void
+  onExamChange: () => void
 }
 
 export default function NodeInspector({
-  node, nodes, close, select, saved, setDirty, second, setSecond, examOpen, setExamOpen, onApplied,
+  node, nodes, close, select, saved, setDirty, second, setSecond, examOpen, setExamOpen, onExamChange,
 }: Props) {
   const [title, setTitle] = useState(node.title)
   const [draftStatus, setStatus] = useState<Status>()
@@ -88,7 +88,7 @@ export default function NodeInspector({
         <div className={examOpen ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
           <Suspense fallback={<p className="p-5 text-sm">Загрузка экзаменатора…</p>}>
             <ExaminerPanel node={node} nodes={nodes} second={second} setSecond={setSecond}
-              dirty={changed || busy} onApplied={onApplied} />
+              dirty={changed || busy} onExamChange={onExamChange} />
           </Suspense>
         </div>
       )}

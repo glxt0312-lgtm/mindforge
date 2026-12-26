@@ -71,7 +71,8 @@ export interface GraphNode extends NodeFields {
   position_y: number | null
   parent_id: string | null
   order_index: number
-  verified_status: 'gap' | 'partial' | 'verified' | null
+  verified_status: Verification | null
+  mode_verifications?: Partial<Record<ExamMode, { status: Verification; score: number }>>
   verified_at: string | null
   metadata_json: string
   stats?: Record<keyof typeof statuses, number> | null
@@ -107,6 +108,7 @@ export const verificationLabels = {
   gap: 'Есть пробелы',
 }
 export type ExamMode = keyof typeof examModes
+export type Verification = keyof typeof verificationLabels
 export interface ExamSession {
   id: string
   workspace_id: string

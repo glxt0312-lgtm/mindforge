@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -8,7 +9,7 @@ from openai import OpenAI
 from sqlalchemy.orm import Session
 
 from app.main import app
-from app.models import AgentRun
+from app.models import AgentRun, ExamSession
 from app.services import llm_client
 
 SESSIONS = "/api/examiner/sessions"
@@ -104,6 +105,10 @@ def test_blitz_history_apply_and_telemetry(client, llm, selection):
         assert exam["status"] == "active"
         exam = answer(client, exam, f"Ответ {index}").json()
     assert exam["status"] == "completed" and exam["score"] == 0.75
+    graph = client.get(f"/api/workspaces/{selection['workspace_id']}/graph").json()
+    checked = next(n for n in graph["nodes"] if n["id"] == selection["node_ids"][0])
+    assert checked["mode_verifications"] == {"blitz": {"status": "verified", "score": 0.75}}
+    assert checked["verified_status"] is None
     assert len(exam["messages"]) == 7 and exam["finished_at"]
     assert llm.calls[-1]["messages"][2]["content"] == "Ответ 0"
     assert answer(client, exam).status_code == 409
@@ -195,6 +200,62 @@ def test_cross_node_isolation_and_limits(client, llm, selection):
         assert client.get(url).json()["verified_status"] == "gap"
         assert client.get(f"{url}/sessions").json()[0]["applied"]
     assert client.get(f"/api/nodes/{foreign}/sessions").json() == []
+
+
+@pytest.mark.parametrize("options", [{"json": {"update_status": False}}, {"params": {"update_status": False}}])
+def test_apply_preserves_both_statuses(client, llm, selection, options):
+    ws = selection["workspace_id"]
+    first = selection["node_ids"][0]
+    second = client.post(f"/api/workspaces/{ws}/nodes", json={
+        "title": "Вектор", "status": "known",
+    }).json()["id"]
+    llm.outputs = [QUESTION, QUESTION, verdict(0.72, "partial", "learning")]
+    exam = client.post(SESSIONS, json={
+        "workspace_id": ws, "node_ids": [first, second], "mode": "cross_node",
+    }).json()
+    assert answer(client, exam).json()["status"] == "active"
+    assert answer(client, exam).json()["status"] == "completed"
+    url = f"{SESSIONS}/{exam['id']}/apply"
+    assert client.post(url, **options).json()["applied"]
+    assert client.post(url).json()["applied"]
+    for node_id, status in ((first, "unreviewed"), (second, "known")):
+        node = client.get(f"/api/nodes/{node_id}").json()
+        assert node["status"] == status and node["verified_status"] == "partial"
+        assert node["verified_at"] and node["content_md"].count("- Повторите $x^2$") == 1
+
+
+def test_graph_latest_completed_per_node_and_mode(client, selection):
+    ws = selection["workspace_id"]
+    path = f"/api/workspaces/{ws}"
+    a = selection["node_ids"][0]
+    b, c = [client.post(f"{path}/nodes", json={"title": title}).json()["id"] for title in ("B", "C")]
+    other = client.post("/api/workspaces", json={"name": "Другая"}).json()["id"]
+    start = datetime(2026, 1, 1)
+
+    def session(ids, mode, score, minute, workspace_id=ws, status="completed"):
+        return ExamSession(
+            workspace_id=workspace_id, node_ids_json=json.dumps(ids), mode=mode, score=score,
+            status=status, finished_at=start + timedelta(minutes=minute),
+        )
+
+    with Session(app.state.engine) as db:
+        db.add_all([
+            session([a], "blitz", 0.8, 2), session([a], "blitz", 0.2, 1),
+            session([a], "blitz", 0.1, 3, status="active"),
+            session([a], "blitz", 0.6, 4, workspace_id=other),
+            session([a], "feynman", 0.4, 1),
+            session([a, b], "cross_node", 0.0, 2), session([b, c], "cross_node", 0.75, 3),
+        ])
+        db.commit()
+    nodes = client.get(f"{path}/graph").json()["nodes"]
+    summaries = {node["id"]: node["mode_verifications"] for node in nodes}
+    assert summaries[a] == {
+        "blitz": {"status": "verified", "score": 0.8},
+        "feynman": {"status": "partial", "score": 0.4},
+        "cross_node": {"status": "gap", "score": 0.0},
+    }
+    assert summaries[b] == summaries[c] == {"cross_node": {"status": "verified", "score": 0.75}}
+    assert all(not summary for key, summary in summaries.items() if key not in (a, b, c))
 
 
 def test_telemetry_empty_and_last_50(client):

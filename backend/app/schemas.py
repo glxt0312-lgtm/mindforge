@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, FiniteFloat, StringConstraints, field_validator, model_validator
+from pydantic import (
+    BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints, field_validator, model_validator,
+)
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 WorkspaceType = Literal["roadmap", "research", "custom"]
@@ -10,6 +12,7 @@ Status = Literal[
     "unreviewed", "not_needed", "maybe_needed", "want_to_learn", "learning", "known"
 ]
 Verification = Literal["gap", "partial", "verified"]
+ExamMode = Literal["blitz", "feynman", "cross_node"]
 Relation = Literal["hierarchy", "prerequisite", "semantic", "contradiction"]
 
 
@@ -98,8 +101,14 @@ class EdgeOut(EdgeCreate):
     workspace_id: str
 
 
+class ModeVerification(BaseModel):
+    status: Verification
+    score: float = Field(ge=0, le=1)
+
+
 class GraphNode(NodeOut):
     stats: dict[Status, int] | None = None
+    mode_verifications: dict[ExamMode, ModeVerification] = Field(default_factory=dict)
 
 
 class GraphOut(BaseModel):
@@ -112,9 +121,6 @@ class ImportSummary(BaseModel):
     topics: int
     skills: int
     status_counts: dict[Status, int]
-
-
-ExamMode = Literal["blitz", "feynman", "cross_node"]
 
 
 class ExamCreate(Payload):
@@ -132,6 +138,10 @@ class ExamCreate(Payload):
 
 class ExamReply(Payload):
     answer: Name
+
+
+class ExamApply(Payload):
+    update_status: bool = True
 
 
 class ExamMessage(Payload):

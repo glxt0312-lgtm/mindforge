@@ -56,6 +56,12 @@ partial и learning, ниже 0.4 — gap и learning или want_to_learn.
 """
 
 
+def verification_for_score(score: float) -> Verification:
+    if score >= 0.75:
+        return "verified"
+    return "partial" if score >= 0.4 else "gap"
+
+
 class Evaluation(Payload):
     score: Annotated[float, Field(strict=True, ge=0, le=1)]
     verified_status: Verification
@@ -78,12 +84,10 @@ class ExamStep(Payload):
         if expected is not None and self.is_finished != expected:
             raise ValueError("Заверши экзамен" if expected else "Продолжи экзамен, задай следующий вопрос")
         if evaluation:
-            if evaluation.score >= 0.75:
-                verification, statuses = "verified", ("known",)
-            elif evaluation.score >= 0.4:
-                verification, statuses = "partial", ("learning",)
-            else:
-                verification, statuses = "gap", ("learning", "want_to_learn")
+            verification = verification_for_score(evaluation.score)
+            statuses = {
+                "verified": ("known",), "partial": ("learning",), "gap": ("learning", "want_to_learn"),
+            }[verification]
             if evaluation.verified_status != verification or evaluation.suggested_node_status not in statuses:
                 raise ValueError(f"Для этой оценки нужны {verification} и {' или '.join(statuses)}")
         return self

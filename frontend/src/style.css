@@ -219,6 +219,29 @@
   @apply flex items-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-bold text-slate-500 hover:text-indigo-700 sm:px-3;
 }
 .inspector-tab[aria-pressed=true] { @apply bg-white text-indigo-700 shadow-sm; }
+.exam-shell {
+  position: static;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.exam-shell[open] { display: flex; flex: 1; min-height: 0; }
+.exam-shell:modal {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  background: #f5f6fb;
+}
+.exam-shell:modal::backdrop { background: #f5f6fb; backdrop-filter: none; }
+.exam-shell:modal .exam-panel { @apply text-base shadow-sm; }
+.exam-shell:modal .notes-preview { font-size: 1rem; line-height: 1.75; }
+.exam-shell:modal .notes-preview pre { padding: 14px; font-size: .9rem; }
+.exam-shell:modal .notes-preview pre code { padding: 0; }
+.exam-shell:modal .exam-answer { @apply max-w-[85%] leading-7; }
 .exam-panel .notes-preview { padding: 0; min-height: 0; border: none; border-radius: 0; }
 .exam-answer {
   @apply ml-auto w-fit max-w-[95%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-indigo-50 px-3 py-2 leading-6;

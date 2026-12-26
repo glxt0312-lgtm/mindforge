@@ -6,7 +6,7 @@ from sqlalchemy import func, literal_column, select, update
 
 from ..db import DB
 from ..models import ExamSession
-from ..schemas import ExamCreate, ExamReply, ExamSessionOut
+from ..schemas import ExamApply, ExamCreate, ExamReply, ExamSessionOut
 from ..services.examiner import next_step, prompt_for
 from ..services.llm_client import LLMError
 from .graph import require_node
@@ -104,13 +104,18 @@ def reply(session_id: str, data: ExamReply, db: DB, request: Request) -> ExamSes
 
 
 @router.post("/examiner/sessions/{session_id}/apply")
-def apply(session_id: str, db: DB) -> ExamSessionOut:
+def apply(
+    session_id: str, db: DB, data: ExamApply | None = None, update_status: bool = True,
+) -> ExamSessionOut:
     exam = require_exam(db, session_id)
     result = present(exam)
     if result.status != "completed" or not result.verified_status or not result.suggested_status:
         raise HTTPException(409, "Сначала завершите проверку")
     if result.applied:
         return result
+
+    if data is not None:
+        update_status = update_status and data.update_status
 
     # Store acceptance with the verdict, in the same transaction as both nodes.
     messages = json.loads(exam.messages_json)
@@ -119,7 +124,8 @@ def apply(session_id: str, db: DB) -> ExamSessionOut:
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     for node_id in result.node_ids:
         node = require_node(db, node_id, result.workspace_id)
-        node.status = result.suggested_status
+        if update_status:
+            node.status = result.suggested_status
         node.verified_status = result.verified_status
         node.verified_at = now
         if result.gaps_md.strip():

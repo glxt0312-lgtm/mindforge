@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronRight, GraduationCap, Link2, LoaderCircle, Send } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  ArrowLeft, Check, ChevronRight, GraduationCap, Link2, LoaderCircle, Maximize2, Minimize2, Send,
+} from 'lucide-react'
 import { api } from '../api/client'
 import {
   examModes, statuses, verificationLabels, type ExamMode, type ExamSession, type GraphNode,
@@ -12,7 +14,7 @@ interface Props {
   second?: string
   setSecond: (id?: string) => void
   dirty: boolean
-  onApplied: () => void
+  onExamChange: () => void
 }
 
 const descriptions: Record<ExamMode, string> = {
@@ -25,7 +27,12 @@ function score(exam: ExamSession) {
   return exam.score === null ? 'Продолжить' : `${Math.round(exam.score * 100)}%`
 }
 
-function Verdict({ exam, apply, disabled }: { exam: ExamSession; apply: () => void; disabled: boolean }) {
+function Verdict({ exam, apply, disabled }: {
+  exam: ExamSession
+  apply: (updateStatus: boolean) => void
+  disabled: boolean
+}) {
+  const [updateStatus, setUpdateStatus] = useState(true)
   return (
     <section className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4">
       <div className="flex items-center justify-between gap-2">
@@ -43,9 +50,17 @@ function Verdict({ exam, apply, disabled }: { exam: ExamSession; apply: () => vo
         </p>
       ) : (
         <>
-          {exam.mode === 'cross_node' && <p className="mt-3 text-xs text-slate-600">Статус и разбор получат оба узла.</p>}
-          <button className="btn primary mt-4 w-full whitespace-normal px-2" disabled={disabled} onClick={apply}>
-            Применить статус и сохранить разбор
+          <label className="mt-4 flex items-start gap-2 leading-5">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
+              checked={updateStatus} disabled={disabled} onChange={e => setUpdateStatus(e.target.checked)} />
+            Обновить статус узла на рекомендованный
+          </label>
+          {exam.mode === 'cross_node' && <p className="mt-2 text-xs text-slate-600">
+            {updateStatus ? 'Статус и разбор получат оба узла.' : 'Разбор сохранится в обоих узлах. Их статусы останутся прежними.'}
+          </p>}
+          <button className="btn primary mt-4 w-full whitespace-normal px-2" disabled={disabled}
+            onClick={() => apply(updateStatus)}>
+            {updateStatus ? 'Применить статус и сохранить разбор' : 'Сохранить разбор и верификацию'}
           </button>
         </>
       )}
@@ -53,17 +68,29 @@ function Verdict({ exam, apply, disabled }: { exam: ExamSession; apply: () => vo
   )
 }
 
-export default function ExaminerPanel({ node, nodes, second, setSecond, dirty, onApplied }: Props) {
+export default function ExaminerPanel({ node, nodes, second, setSecond, dirty, onExamChange }: Props) {
   const [mode, setMode] = useState<ExamMode>(second ? 'cross_node' : 'blitz')
   const [history, setHistory] = useState<ExamSession[]>([])
   const [exam, setExam] = useState<ExamSession>()
   const [answer, setAnswer] = useState('')
+  const [pendingAnswer, setPendingAnswer] = useState('')
+  const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState<'history' | 'start' | 'reply' | 'apply' | null>('history')
   const [error, setError] = useState('')
+  const panel = useRef<HTMLDialogElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const partner = nodes.find(item => item.id === second)
   const cross = mode === 'cross_node'
+  const toggleLabel = expanded ? 'Свернуть' : 'Развернуть'
+
+  // The same dialog stays mounted so drafts and the verdict checkbox survive resizing.
+  useLayoutEffect(() => {
+    const dialog = panel.current!
+    if (expanded) dialog.showModal()
+    else dialog.show()
+    return () => dialog.close()
+  }, [expanded])
 
   useEffect(() => {
     let live = true
@@ -98,7 +125,7 @@ export default function ExaminerPanel({ node, nodes, second, setSecond, dirty, o
     }
   }
 
-  async function submit(action: 'start' | 'reply' | 'apply') {
+  async function submit(action: 'start' | 'reply' | 'apply', updateStatus = true) {
     if (busy) return
     setBusy(action)
     setError('')
@@ -108,24 +135,33 @@ export default function ExaminerPanel({ node, nodes, second, setSecond, dirty, o
         const ids = cross && partner ? [node.id, partner.id] : [node.id]
         result = await api.startExam(node.workspace_id, ids, mode)
       } else if (exam && action === 'reply') {
+        setPendingAnswer(answer.trim())
+        setAnswer('')
         result = await api.reply(exam.id, answer.trim())
       } else if (exam) {
-        result = await api.apply(exam.id)
-        onApplied()
+        result = await api.apply(exam.id, updateStatus)
       } else return
+      if (result.status === 'completed') onExamChange()
       setHistory(previous => [result, ...previous.filter(item => item.id !== result.id)])
       setExam(result)
-      setAnswer('')
     } catch (err) {
+      if (action === 'reply') setAnswer(answer)
       setError(err instanceof Error ? err.message : 'Не удалось выполнить запрос.')
     } finally {
+      setPendingAnswer('')
       setBusy(null)
     }
   }
 
   return (
-    <div className="exam-panel flex min-h-0 flex-1 flex-col text-sm">
-      <div className="shrink-0 border-b px-5 py-4">
+    <dialog className="exam-shell" ref={panel} aria-label="Экзаменатор"
+      onCancel={event => { event.preventDefault(); setExpanded(false) }}>
+    <div className="exam-panel mx-auto flex min-h-0 w-full max-w-3xl flex-col bg-white text-sm">
+      <div className="relative shrink-0 border-b py-4 pl-5 pr-14">
+        <button type="button" className="icon-btn absolute right-3 top-3" aria-label={toggleLabel}
+          title={expanded ? 'Свернуть (Esc)' : 'Развернуть'} onClick={() => setExpanded(!expanded)}>
+          {expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+        </button>
         {exam && (
           <button className="mb-2 flex items-center gap-1 text-xs font-bold text-indigo-600"
             disabled={!!busy} onClick={() => view()}>
@@ -192,9 +228,9 @@ export default function ExaminerPanel({ node, nodes, second, setSecond, dirty, o
               <MarkdownPreview text={message.content} />
             </div>
           ) : <p className="exam-answer" key={index}>{message.content}</p>)}
-          {busy === 'reply' && <p className="exam-answer">{answer}</p>}
+          {pendingAnswer && <p className="exam-answer">{pendingAnswer}</p>}
           {exam.status === 'completed' && <Verdict exam={exam} disabled={!!busy || dirty}
-            apply={() => void submit('apply')} />}
+            apply={updateStatus => void submit('apply', updateStatus)} />}
         </div>
       )}
       {busy && <p role="status" className="flex items-center gap-2 px-5 py-3 text-[13px] font-bold text-indigo-600">
@@ -220,5 +256,6 @@ export default function ExaminerPanel({ node, nodes, second, setSecond, dirty, o
         </form>
       )}
     </div>
+    </dialog>
   )
 }

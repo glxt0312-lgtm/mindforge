@@ -2,15 +2,17 @@ from collections import Counter, defaultdict
 from typing import get_args
 
 from fastapi import APIRouter, HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import func, literal_column, select, true
 from sqlalchemy.exc import IntegrityError
 
 from ..db import DB
-from ..models import Edge, Node
+from ..models import Edge, ExamSession, Node
 from ..schemas import (
-    EdgeCreate, EdgeOut, EdgePatch, GraphNode, GraphOut, NodeCreate, NodeOut, NodePatch, Status,
+    EdgeCreate, EdgeOut, EdgePatch, ExamMode, GraphNode, GraphOut, ModeVerification,
+    NodeCreate, NodeOut, NodePatch, Status,
 )
 from ..services import exporter
+from ..services.examiner import verification_for_score
 from .workspaces import require_workspace
 
 router = APIRouter(tags=["graph"])
@@ -44,6 +46,30 @@ def export_markdown(workspace_id: str, db: DB, node_id: str | None = None) -> Re
     )
 
 
+def latest_verifications(
+    db: DB, workspace_id: str,
+) -> dict[str, dict[ExamMode, ModeVerification]]:
+    # Expand cross-node pairs before ranking. A later comparison may replace
+    # the result for only one of the two nodes. No chat transcripts are loaded.
+    ids = func.json_each(ExamSession.node_ids_json).table_valued("value")
+    rank = func.row_number().over(
+        partition_by=(ids.c.value, ExamSession.mode),
+        order_by=(ExamSession.finished_at.desc(), literal_column("exam_sessions.rowid").desc()),
+    )
+    ranked = (
+        select(ids.c.value.label("node_id"), ExamSession.mode, ExamSession.score, rank.label("rank"))
+        .select_from(ExamSession).join(ids, true())
+        .where(ExamSession.workspace_id == workspace_id, ExamSession.status == "completed",
+               ExamSession.score.is_not(None))
+        .subquery()
+    )
+    rows = select(ranked.c.node_id, ranked.c.mode, ranked.c.score).where(ranked.c.rank == 1)
+    results = defaultdict(dict)
+    for node_id, mode, score in db.execute(rows):
+        results[node_id][mode] = ModeVerification(status=verification_for_score(score), score=score)
+    return results
+
+
 @router.get("/workspaces/{workspace_id}/graph")
 def read_graph(workspace_id: str, db: DB) -> GraphOut:
     require_workspace(db, workspace_id)
@@ -63,8 +89,10 @@ def read_graph(workspace_id: str, db: DB) -> GraphOut:
         while ancestor:
             counts[ancestor][node.status] += 1
             ancestor = parents.get(ancestor)
+    verifications = latest_verifications(db, workspace_id)
     result = [GraphNode.model_validate(node) for node in nodes]
     for node in result:
+        node.mode_verifications = verifications.get(node.id, {})
         if node.node_type in {"domain", "topic"}:
             node.stats = {status: counts[node.id][status] for status in get_args(Status)}
     return GraphOut(nodes=result, edges=edges)
